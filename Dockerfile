@@ -73,6 +73,9 @@ COPY --from=builder /app/server/prisma ./server/prisma
 COPY --from=builder /app/server/scripts ./server/scripts
 COPY --from=builder /app/server/package.json ./server/package.json
 
+# Portfolio generation embeds these fonts and their licenses at runtime.
+COPY assets/portfolio-fonts/ ./assets/portfolio-fonts/
+
 # Copy startup scripts
 COPY scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
 COPY scripts/start-runner.mjs ./scripts/start-runner.mjs
