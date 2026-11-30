@@ -18,7 +18,7 @@ export const portraitService = {
   },
   upload(projectId: string, photo: File, signal: AbortSignal) {
     return apiFetch(uploadPath(projectId), receipt, {
-      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: photo, signal,
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: photo, signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
     });
   },
 };
