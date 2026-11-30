@@ -64,3 +64,39 @@ test('portrait controls work by keyboard on mobile and a late upload cannot over
   await f.page.getByText('All changes saved', { exact: true }).waitFor();
   assert.equal(f.project.sections[0].content.portraitAssetId, undefined);
 });
+
+for (const [layout, frame] of [['monochrome', '.pf-monochrome-portrait'], ['kinetic', '.pf-kinetic-avatar'], ['obsidian', '.pf-obsidian-portrait']]) {
+  test(layout + ' renders uploaded and legacy portraits on desktop and mobile, and restores initials', async (t) => {
+    const f = await portraitFixture(t, layout);
+    const assetId = randomUUID(), alt = 'A profile photo';
+    const external = 'https://example.com/portrait.png';
+    await f.page.route(external, (route) => route.fulfill({ contentType: 'image/png', body: png }));
+    await f.page.route('**/portrait-assets', (route) => receipt(route, assetId));
+    await f.input.setInputFiles(file);
+    const altField = f.fields.getByLabel('Portrait description');
+    await altField.fill(alt);
+    const preview = f.page.getByRole('region', { name: 'Portfolio preview' });
+    const portrait = preview.getByRole('img', { name: alt, exact: true });
+    await portrait.waitFor();
+    await portrait.evaluate((img) => img.decode());
+    assert.ok((await portrait.boundingBox()).width > 0);
+    assert.equal(await portrait.getAttribute('src'), '/api/projects/' + f.project.id + '/portrait-assets/' + assetId);
+    await f.page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await f.page.getByRole('button', { name: 'mobile preview width', exact: true }).click();
+    assert.ok((await f.page.getByTestId('preview-viewport').boundingBox()).width <= 375);
+    assert.ok((await portrait.boundingBox()).width > 0);
+    await f.page.getByText('All changes saved', { exact: true }).waitFor();
+    await f.page.reload();
+    await portrait.evaluate((img) => img.decode());
+    await f.fields.getByLabel('Portrait image URL').fill(external);
+    await f.page.waitForFunction(({ frame, external }) => document.querySelector(frame + ' img')?.getAttribute('src') === external, { frame, external });
+    assert.equal(await portrait.getAttribute('src'), external);
+    await f.page.getByText('All changes saved', { exact: true }).waitFor();
+    assert.equal(f.project.sections[0].content.portraitAssetId, undefined);
+    await f.fields.getByRole('button', { name: 'Remove', exact: true }).click();
+    await portrait.waitFor({ state: 'detached' });
+    assert.equal((await preview.locator(frame).textContent()).trim(), 'Yn');
+    await f.page.getByText('All changes saved', { exact: true }).waitFor();
+    assert.equal(f.project.sections[0].content.portraitUrl, undefined);
+  });
+}

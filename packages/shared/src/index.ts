@@ -7,7 +7,7 @@ export { ROLE_LAYOUTS, isRoleLayout, type RoleLayout, type RoleWidget, type Role
   type RolePortfolioProps, type ApiWidget, type SecurityWidget, type TokenWidget, type SandboxWidget, type FlowWidget } from './portfolio/role-contracts.js';
 export { RoleWidgetSchema } from './validation/role-widget.schema.js';
 export { BUILTIN_TEMPLATES, PORTFOLIO_CSS, buildPortfolioTree, portfolioVariables, accentText, contrastRatio, serializePortfolioTree,
-  mountPortfolioInteractions, portfolioRendererSource, type PortfolioDocument, type PortfolioElement, type PortfolioNode } from './portfolio/index.js';
+  mountPortfolioInteractions, portfolioRendererSource, type PortfolioDocument, type PortfolioElement, type PortfolioNode, type PortfolioPortraitSources } from './portfolio/index.js';
 export { ProjectVisualSchema, FigmaUrlSchema, PortfolioImageUrlSchema } from './validation/section-content.schema.js';
 export { PortfolioLayoutSchema } from './validation/template.schema.js';
 export { PortfolioUrlSchema, EditorItemSchema, SectionContentSchema, EditorSectionSchema, SaveEditorSchema,

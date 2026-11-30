@@ -1,5 +1,5 @@
 import { TemplateSchema } from '../validation/template.schema.js';
-import { isPortfolioImageUrl } from '../validation/section-content.schema.js';
+import { portraitSource, type PortfolioPortraitSources } from './portrait.js';
 import { el, main, pageFrame, sectionShell, sectionHeading, entry, itemsFor, art, action, metrics, tags, navigation, link,
   type PortfolioDocument, type PortfolioElement } from './tree.js';
 
@@ -92,7 +92,7 @@ export const obsidianTemplate = /* @__PURE__ */ TemplateSchema.parse({
   },
 });
 
-export function renderObsidian(document: PortfolioDocument): PortfolioElement {
+export function renderObsidian(document: PortfolioDocument, portraits: PortfolioPortraitSources = {}): PortfolioElement {
   const sections = document.sections.filter((section) => section.visible);
   const hero = sections.find((section) => section.type === 'hero');
   const contact = sections.find((section) => section.type === 'contact');
@@ -110,10 +110,10 @@ export function renderObsidian(document: PortfolioDocument): PortfolioElement {
   const renderSection = (section: PortfolioDocument['sections'][number]): PortfolioElement => {
     const c = section.content;
     if (section.type === 'hero') {
-      const portrait = c.portraitUrl?.trim();
+      const portrait = portraitSource(c, portraits);
       return sectionShell(section, [
         el('div', 'pf-obsidian-portrait', [el('span', '', [initials], { 'aria-hidden': 'true' }),
-          portrait && isPortfolioImageUrl(portrait) ? el('img', '', [], { src: portrait, alt: c.portraitAlt || name,
+          portrait ? el('img', '', [], { src: portrait, alt: c.portraitAlt || name,
             width: '96', height: '96', decoding: 'async', referrerpolicy: 'no-referrer' }) : undefined,
         ]),
         ...(c.eyebrow ? [el('p', 'pf-eyebrow', [c.eyebrow])] : []), el('h1', '', [c.heading]),
