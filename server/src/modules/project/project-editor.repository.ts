@@ -15,6 +15,13 @@ export async function saveProjectEditor(database: PrismaClient, userId: string, 
         if (project.status === 'ARCHIVED') throw new ServiceError(409, 'PROJECT_ARCHIVED', 'Restore this project before editing it.');
         throw new ServiceError(409, 'EDITOR_CONFLICT', 'A newer version was saved elsewhere. Reload the saved version before saving again.');
       }
+      const portraitIds = [...new Set(input.sections.flatMap(({ content }) => content.portraitAssetId ? [content.portraitAssetId] : []))];
+      if (portraitIds.length) {
+        const found = await transaction.portraitAsset.count({ where: { id: { in: portraitIds }, projectId: id, status: 'READY' } });
+        if (found !== portraitIds.length) {
+          throw new ServiceError(400, 'INVALID_PORTRAIT_REFERENCE', 'This photo is unavailable. Upload it again or use an image URL.');
+        }
+      }
       const ids = input.sections.map((section) => section.id);
       const existing = await transaction.section.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true } });
       if (existing.some((section) => section.projectId !== id)) {

@@ -43,3 +43,22 @@ test('deleted section selection is restored by undo and stores cannot share muta
   first.getState().undo(); assert.equal(first.getState().selectedId, selected);
   heading(first, 'Private draft'); assert.equal(second.getState().document.sections[0].content.heading, 'Initial');
 });
+
+test('switching portrait sources keeps alternative text and restores the prior source on undo', () => {
+  const original = initial();
+  const section = original.sections[0], portraitUrl = 'https://example.com/photo.jpg', assetId = randomUUID();
+  section.content = { ...section.content, portraitUrl, portraitAlt: 'Portrait' };
+  const store = createEditorStore(original);
+  const content = () => store.getState().document.sections[0].content;
+  store.getState().setPortraitSource(section.id, { kind: 'asset', assetId });
+  assert.equal(content().portraitAssetId, assetId);
+  assert.equal(content().portraitUrl, undefined);
+  store.getState().setPortraitSource(section.id, { kind: 'url', url: portraitUrl });
+  assert.equal(content().portraitAssetId, undefined);
+  assert.equal(content().portraitUrl, portraitUrl);
+  store.getState().setPortraitSource(section.id, { kind: 'none' });
+  assert.equal(content().portraitUrl, undefined);
+  assert.equal(content().portraitAlt, 'Portrait');
+  store.getState().undo();
+  assert.equal(content().portraitUrl, portraitUrl);
+});

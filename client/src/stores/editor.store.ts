@@ -2,6 +2,7 @@ import { createStore } from 'zustand/vanilla';
 import type { Project } from '@gitfolio/shared';
 
 export type EditorDocument = Pick<Project, 'themeConfig' | 'sections'>;
+type PortraitSource = { kind: 'asset'; assetId: string } | { kind: 'url'; url: string } | { kind: 'none' };
 interface HistoryFrame { document: EditorDocument; selectedId: string | null }
 export interface EditorState {
   document: EditorDocument;
@@ -14,6 +15,7 @@ export interface EditorState {
   lastGroup: string | null;
   lastEditAt: number;
   setDocument: (document: EditorDocument, group?: string) => void;
+  setPortraitSource: (sectionId: string, source: PortraitSource, group?: string) => void;
   selectSection: (id: string | null) => void;
   setPanel: (panel: 'sections' | 'theme') => void;
   endGroup: () => void;
@@ -41,6 +43,16 @@ export function createEditorStore(initial: EditorDocument, now = Date.now) {
         past: coalesce ? state.past : [...state.past.slice(-49), { document: state.document, selectedId: state.selectedId }],
         future: [], dirty: documentKey(normalized) !== documentKey(state.savedDocument),
         lastGroup: group ?? null, lastEditAt: timestamp });
+    },
+    setPortraitSource(sectionId, source, group) {
+      const state = get();
+      state.setDocument({ ...state.document, sections: state.document.sections.map((section) => {
+        if (section.id !== sectionId || section.type !== 'hero') return section;
+        const { portraitAssetId: _asset, portraitUrl: _url, ...content } = section.content;
+        if (source.kind === 'asset') return { ...section, content: { ...content, portraitAssetId: source.assetId } };
+        if (source.kind === 'url') return { ...section, content: { ...content, portraitUrl: source.url } };
+        return { ...section, content };
+      }) }, group);
     },
     selectSection: (id) => set((state) => ({ selectedId: selectedIn(state.document, id), panel: 'sections', lastGroup: null })),
     setPanel: (panel) => set({ panel, lastGroup: null }),
