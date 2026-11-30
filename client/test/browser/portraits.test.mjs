@@ -100,3 +100,36 @@ for (const [layout, frame] of [['monochrome', '.pf-monochrome-portrait'], ['kine
     assert.equal(f.project.sections[0].content.portraitUrl, undefined);
   });
 }
+
+test('leaving a project during upload leaves both editor documents unchanged', async (t) => {
+  const project = projectFixtureData('First portfolio');
+  const next = projectFixtureData('Second portfolio');
+  project.themeConfig.layout = next.themeConfig.layout = 'kinetic';
+  const f = await projectsFixture(t, browser, { projects: [project, next] });
+  await f.page.route('**/api/health/features', (route) => route.fulfill({ json: { success: true, data: { portraitUploads: true } } }));
+  let release;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  t.after(release);
+  await f.page.route('**/portrait-assets', async (route) => {
+    await blocked;
+    await receipt(route, randomUUID()).catch(() => {});
+  });
+  await f.goto('/dashboard');
+  await f.page.getByRole('link', { name: 'Edit First portfolio', exact: true }).click();
+  const upload = f.page.getByRole('button', { name: 'Upload photo', exact: true });
+  const chooser = f.page.waitForEvent('filechooser');
+  await upload.click();
+  await (await chooser).setFiles(file);
+  await f.page.getByText('Uploading photo…', { exact: true }).waitFor();
+  await f.page.getByRole('link', { name: 'All projects', exact: true }).click();
+  release();
+  await f.page.getByRole('link', { name: 'Edit Second portfolio', exact: true }).click();
+  await upload.waitFor();
+  await f.page.getByText('All changes saved', { exact: true }).waitFor();
+  await f.page.getByRole('link', { name: 'All projects', exact: true }).click();
+  await f.page.getByRole('link', { name: 'Edit First portfolio', exact: true }).click();
+  await upload.waitFor();
+  assert.equal(f.state.editorSaves, 0);
+  assert.equal(project.sections[0].content.portraitAssetId, undefined);
+  assert.equal(next.sections[0].content.portraitAssetId, undefined);
+});

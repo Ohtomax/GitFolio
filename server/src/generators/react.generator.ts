@@ -26,7 +26,7 @@ export default function App() {
     <footer className="portfolio-footer">{portfolio.name} · {new Date().getFullYear()}</footer></main>;
 }
 `;
-const designedComponent = (layout: Project['themeConfig']['layout']) => `import {createElement,useEffect,useRef} from 'react';
+const designedComponent = (layout: Project['themeConfig']['layout'], hasPortraits: boolean) => `import {createElement,useEffect,useRef} from 'react';
 import portfolio from './portfolio.json';
 ${portfolioRendererSource(layout)}
 const mount = ${mountPortfolioInteractions.toString()};
@@ -39,7 +39,7 @@ function Node({node}) {
     ...(node.tag==='input'?[]:node.children.map((child,index)=><Node key={index} node={child}/>)));
 }
 export default function App(){const root=useRef(null);useEffect(()=>mount(root.current),[]);
-  return <div ref={root}><Node node={renderTemplate(portfolio, portfolio.portraits)}/></div>;
+  return <div ref={root}><Node node={renderTemplate(portfolio${hasPortraits ? ', portfolio.portraits' : ''})}/></div>;
 }
 `;
 export const REACT_PAGES_WORKFLOW = [
@@ -78,7 +78,7 @@ export function generateReactProject(input: Project, images: PortraitImages = ne
     { path: 'package-lock.json', content: JSON.stringify(lockfile, null, 2) + '\n' },
     { path: 'index.html', content: Mustache.render('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{name}}</title></head><body><div id="root"></div><script type="module" src="./src/main.jsx"></script></body></html>\n', { name: project.name }) },
     { path: 'src/main.jsx', content: "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport App from './App.jsx';\nimport './style.css';\ncreateRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);\n" },
-    { path: 'src/App.jsx', content: designed ? designedComponent(project.themeConfig.layout) : component }, { path: 'src/portfolio.json', content: JSON.stringify({ name: project.name, sections,
+    { path: 'src/App.jsx', content: designed ? designedComponent(project.themeConfig.layout, portraits.files.length > 0) : component }, { path: 'src/portfolio.json', content: JSON.stringify({ name: project.name, sections,
       ...(designed ? { themeConfig: project.themeConfig } : {}), ...(portraits.files.length ? { portraits: portraits.sources } : {}) }, null, 2) + '\n' },
     { path: 'src/style.css', content: portfolioStyles(project.themeConfig) },
     { path: 'vite.config.js', content: "import {defineConfig} from 'vite';\nimport react from '@vitejs/plugin-react';\nexport default defineConfig({plugins:[react()],base:'./'});\n" },

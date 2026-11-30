@@ -74,6 +74,7 @@ test('static and standalone React output include the selected asset at a project
     const json = JSON.parse(react.find(({ path }) => path === 'src/portfolio.json').content);
     const relative = './' + pathFor(assetId);
     assert.equal(json.portraits[assetId], relative);
+    assert.ok(react.find(({ path }) => path === 'src/App.jsx').content.includes('renderTemplate(portfolio, portfolio.portraits)'));
     assert.equal(new URL(relative, 'https://example.github.io/project/').pathname, '/project/' + pathFor(assetId));
     assert.ok(staticSite.find(({ path }) => path === 'index.html').content.includes('src="' + relative + '"'));
     assert.throws(() => generateStaticSite(project), { code: 'DEPLOYMENT_PORTRAIT_UNAVAILABLE' });
