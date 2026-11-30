@@ -57,6 +57,16 @@ test('liveness returns the shared contract with security and cache headers', asy
   assert.match(response.headers.get('x-request-id'), /^[\da-f-]{36}$/);
 });
 
+test('portrait availability is false without storage and discloses only a boolean when configured', async (t) => {
+  const disabled = await fixture(t);
+  const enabled = await fixture(t, { SUPABASE_STORAGE_URL: 'https://project.example',
+    SUPABASE_STORAGE_SERVICE_ROLE_KEY: 'private-key', SUPABASE_PORTRAIT_BUCKET: 'portraits' });
+  for (const [url, portraitUploads] of [[disabled.url, false], [enabled.url, true]]) {
+    const response = await fetch(url + '/api/health/features');
+    assert.deepEqual(await response.json(), { success: true, data: { portraitUploads } });
+  }
+});
+
 test('readiness checks dependencies and reports outages without exposing connection details', async (t) => {
   let available = true;
   let calls = 0;

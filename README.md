@@ -52,6 +52,10 @@ The API connects to PostgreSQL and Redis before listening. Liveness checks the H
 
 `npm run dev` builds shared/server code and ensures a matching Prisma Client before starting shared, API, client, and deployment-worker watchers. A matching client is reused; generation runs when needed. Server changes compile once; the API restarts and the worker watches emitted files. Production runs `npm run start:worker` alongside the built API. SIGINT/SIGTERM close owned connections; worker leases recover interrupted attempts. Readiness checks PostgreSQL/Redis availability and does not prove that a publishing worker is running.
 
+## Profile portraits
+
+See [private portrait storage setup](docs/PROFILE_PORTRAITS.md) for Supabase configuration.
+
 ## Commands
 
 | Command | Purpose |
