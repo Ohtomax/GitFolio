@@ -31,12 +31,16 @@ async function fixture(t, status = 'DRAFT') {
         async findUnique({ where }) { return owns(where) ? detail() : null; },
         async update({ where, data }) { assert.ok(owns(where)); Object.assign(row, data); return detail(); },
       },
-      portraitAsset: { async count({ where }) {
-        return where.id.in.filter((id) => portraits.get(id)?.projectId === where.projectId
-          && portraits.get(id)?.status === where.status).length;
+      portraitAsset: { async updateMany({ where }) {
+        return { count: where.id.in.filter((id) => portraits.get(id)?.projectId === where.projectId
+          && portraits.get(id)?.status === where.status).length };
       } },
       section: {
-        async findMany({ where }) { return sections.filter((section) => where.id.in.includes(section.id)).map(({ id, projectId }) => ({ id, projectId })); },
+        async findMany({ where }) {
+          const [requested, existing] = where.OR;
+          return sections.filter(({ id, projectId }) => requested.id.in.includes(id) || projectId === existing.projectId)
+            .map(({ id, projectId, content }) => ({ id, projectId, content }));
+        },
         async deleteMany({ where }) { sections = sections.filter((section) => section.projectId !== where.projectId || where.id?.notIn.includes(section.id)); },
         async updateMany({ where, data }) { assert.equal(where.projectId, id); Object.assign(sections.find((section) => section.id === where.id && section.projectId === where.projectId), data); },
         async create({ data }) { sections.push(structuredClone(data)); return { id: data.id }; },

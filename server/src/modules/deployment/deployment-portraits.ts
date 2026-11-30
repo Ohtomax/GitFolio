@@ -16,8 +16,7 @@ export async function readSnapshotPortraits(project: Project, repository?: Pick<
     if (total > GENERATED_ARTIFACT_MAX_BYTES) {
       throw new ServiceError(413, 'DEPLOYMENT_ARTIFACT_TOO_LARGE', 'Remove some photos before publishing this portfolio.');
     }
-    try { images.set(id, await storage.read(asset.objectKey, asset.byteSize)); }
-    catch { throw unavailablePortrait(); }
+    images.set(id, await storage.read(asset.objectKey, asset.byteSize));
   }
   return images;
 }

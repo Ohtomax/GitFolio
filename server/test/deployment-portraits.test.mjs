@@ -7,6 +7,7 @@ import { createDeploymentRepository } from '../dist/modules/deployment/deploymen
 import { readSnapshotPortraits } from '../dist/modules/deployment/deployment-portraits.js';
 import { generateReactProject } from '../dist/generators/react.generator.js';
 import { generateStaticSite } from '../dist/generators/static.generator.js';
+import { ServiceError } from '../dist/utils/service-error.js';
 import { generatorProject } from './helpers/portfolio.mjs';
 
 const makeImage = (background) => sharp({ create: { width: 20, height: 20, channels: 3, background } }).webp().toBuffer();
@@ -80,4 +81,24 @@ test('static and standalone React output include the selected asset at a project
     assert.equal(generateStaticSite(project).some(({ content }) => Buffer.isBuffer(content)), false);
     assert.equal(generateReactProject(project).some(({ content }) => Buffer.isBuffer(content)), false);
   }
+});
+
+test('transient portrait storage failures leave the queued snapshot eligible for retry', async () => {
+  const snapshot = generatorProject(), id = randomUUID(), transitions = [];
+  let releases = 0;
+  const record = { projectId: snapshot.id, snapshot, startedAt: new Date(), repositoryName: 'portfolio',
+    format: 'static', source: null, user: { githubId: '123' } };
+  const run = createDeploymentProcessor({
+    async claim() { return { record }; }, async assertActive() {},
+    async transition(_id, _token, status, code) { transitions.push([status, code]); },
+    async release() { releases++; },
+  }, { async getAccessToken() { return 'fixture-token'; } }, () => ({}), () => false, async () => {
+    throw new ServiceError(503, 'PORTRAIT_STORAGE_UNAVAILABLE', 'Temporary outage');
+  });
+  assert.deepEqual(await run(id), { retryAfterMs: 15000 });
+  assert.deepEqual(transitions, [['BUILDING', 'BUILDING']]);
+  assert.equal(releases, 1);
+  record.startedAt = new Date(Date.now() - 121000);
+  await assert.rejects(run(id), { message: 'Deployment could not finish' });
+  assert.deepEqual(transitions.at(-1), ['FAILED', 'DEPLOYMENT_PORTRAIT_UNAVAILABLE']);
 });

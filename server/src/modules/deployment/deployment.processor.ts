@@ -64,7 +64,12 @@ export function createDeploymentProcessor(repository: DeploymentWorkerRepository
       return { retryAfterMs: 5000 };
     } catch (error) {
       if (error instanceof ServiceError && error.code === 'DEPLOYMENT_LEASE_LOST') return { retryAfterMs: 15000 };
-      const parsed = DeploymentLogCodeSchema.safeParse(error instanceof ServiceError ? error.code : 'DEPLOYMENT_FAILED');
+      const codeFromError = error instanceof ServiceError ? error.code : 'DEPLOYMENT_FAILED';
+      if (codeFromError === 'PORTRAIT_STORAGE_UNAVAILABLE' && Date.now() - record.startedAt.getTime() < 120000) {
+        await repository.release(deploymentId, token);
+        return { retryAfterMs: 15000 };
+      }
+      const parsed = DeploymentLogCodeSchema.safeParse(codeFromError === 'PORTRAIT_STORAGE_UNAVAILABLE' ? 'DEPLOYMENT_PORTRAIT_UNAVAILABLE' : codeFromError);
       const code = parsed.success ? parsed.data : 'DEPLOYMENT_FAILED';
       // Do not copy raw errors/provider bodies into either PostgreSQL history or Redis failure reasons.
       await repository.transition(deploymentId, token, 'FAILED', code, { errorCode: code, ...(buildUrl ? { buildUrl } : {}) }).catch(() => {});

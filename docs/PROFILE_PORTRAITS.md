@@ -11,3 +11,9 @@ Set these variables in the root .env for local development or in the API and dep
 | SUPABASE_PORTRAIT_BUCKET | Private bucket name, such as gitfolio-portraits |
 
 Leave all three variables empty to run without uploads. GET /api/health/features reports whether upload storage is configured. API readiness still depends on PostgreSQL and Redis.
+
+## Retention and recovery
+
+GitFolio reserves a database row before writing an immutable object. An interrupted upload leaves a record for cleanup. A replacement or removal starts a seven-day grace period for the previous photo. The worker checks saved sections and snapshots of deployments that can still run before claiming a photo for deletion. Completed deployments serve their own committed copies. The worker retries incomplete object deletions, and a deleted project leaves its storage keys available for cleanup.
+
+The deployment worker sweeps at startup and every ten minutes while storage and publishing are configured. A brief storage outage during generation delays the existing deployment so it can retry the same photo. After a terminal failure, publish again from the saved editor revision.
