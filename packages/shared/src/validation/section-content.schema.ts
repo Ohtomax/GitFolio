@@ -29,5 +29,8 @@ export const SectionContentSchema = z.object({
   subtitle: z.string().max(180).optional(), buttonLabel: z.string().max(80).optional(), buttonUrl: PortfolioUrlSchema.optional(),
   items: z.array(EditorItemSchema).max(20).optional(), tags: z.array(z.string().max(40)).max(12).optional(),
   metrics: z.array(RoleMetricSchema).max(4).optional(), widget: RoleWidgetSchema.optional(),
-  portraitUrl: PortfolioImageUrlSchema.optional(), portraitAlt: z.string().trim().max(160).optional(),
-}).strict();
+  portraitUrl: PortfolioImageUrlSchema.optional(), portraitAssetId: z.string().uuid().optional(),
+  portraitAlt: z.string().trim().max(160).optional(),
+}).strict().refine((content) => !content.portraitAssetId || !content.portraitUrl, {
+  path: ['portraitAssetId'], message: 'Choose an uploaded portrait or an image URL.',
+});
