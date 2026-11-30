@@ -66,5 +66,5 @@ export function portfolioRendererSource(layout: PortfolioDocument['themeConfig']
 }
 export { portfolioVariables, accentText, contrastRatio } from './theme.js';
 export { serializePortfolioTree, type PortfolioDocument, type PortfolioElement, type PortfolioNode } from './tree.js';
-export type { PortfolioPortraitSources } from './portrait.js';
+export { supportsUploadedPortraits, type PortfolioPortraitSources } from './portrait.js';
 export { mountPortfolioInteractions } from './interactions.js';

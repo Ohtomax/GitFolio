@@ -1,4 +1,4 @@
-import { PortfolioUrlSchema, SectionTypeSchema, isRoleLayout, type EditorItem, type SectionContent } from '@gitfolio/shared';
+import { PortfolioUrlSchema, SectionTypeSchema, isRoleLayout, supportsUploadedPortraits, type EditorItem, type SectionContent } from '@gitfolio/shared';
 import { useEditor, useEditorApi } from './EditorProvider.tsx';
 import { RichSectionFields, EntryPresentationFields } from './RichSectionFields.tsx';
 import { WidgetDataEditor } from './WidgetDataEditor.tsx';
@@ -38,7 +38,7 @@ export function SectionInspector({ projectId, disabled }: { projectId: string; d
     <label className="flex items-center gap-2 text-xs text-stone-600"><input type="checkbox" checked={selected.visible} disabled={disabled} onChange={(event) => { const state = store.getState(); state.setDocument({ ...state.document, sections: state.document.sections.map((section) => section.id === selectedId ? { ...section, visible: event.target.checked } : section) }); }} />Visible in portfolio</label>
     {field('heading', 'Section heading', 120, ['monochrome', 'dossier', 'kinetic', 'obsidian'].includes(document.themeConfig.layout ?? ''))}{field('description', 'Section description', 5000, true)}
     {field('subtitle', 'Subtitle / role', 180)}{selected.type === 'hero' && field('eyebrow', 'Eyebrow', 100)}
-    {selected.type === 'hero' && ['monochrome', 'kinetic', 'obsidian'].includes(document.themeConfig.layout ?? '') &&
+    {selected.type === 'hero' && supportsUploadedPortraits(document.themeConfig.layout) &&
       <PortraitFields key={selected.id} projectId={projectId} hero={selected} disabled={disabled} />}
     <RichSectionFields section={selected} disabled={disabled} onChange={content} />
     {selected.type === 'interactive' && <WidgetDataEditor key={`${selected.id}:${JSON.stringify(selected.content.widget)}`} value={selected.content.widget} layout={document.themeConfig.layout} disabled={disabled} onChange={(widget) => content({ widget })} />}

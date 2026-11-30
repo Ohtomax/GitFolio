@@ -7,6 +7,8 @@ import { generateStaticSite } from '../../generators/static.generator.js';
 import { generateReactProject } from '../../generators/react.generator.js';
 import { ServiceError } from '../../utils/service-error.js';
 import { asJson } from './deployment.repository.js';
+import { readSnapshotPortraits } from './deployment-portraits.js';
+import type { Project } from '@gitfolio/shared';
 import type { DeploymentWorkerRepository } from './deployment-worker.repository.js';
 
 const sourceSchema = z.object({ owner: z.string().regex(/^[a-zA-Z0-9-]{1,39}$/), repo: RepoNameSchema,
@@ -15,6 +17,7 @@ export function createDeploymentProcessor(repository: DeploymentWorkerRepository
   tokens: { getAccessToken(userId: string): Promise<string> },
   publisher = (token: string, assertActive: () => Promise<void>) => createGitHubDeploymentProvider(token, undefined, assertActive),
   isStopping = () => false,
+  loadPortraits = (project: Project) => readSnapshotPortraits(project),
 ): DeploymentProcessor {
   return async (deploymentId) => {
     const token = randomUUID();
@@ -39,7 +42,8 @@ export function createDeploymentProcessor(repository: DeploymentWorkerRepository
       if (record.source !== null) source = sourceSchema.parse(record.source);
       else {
         await repository.transition(deploymentId, token, 'BUILDING', 'BUILDING');
-        const files = record.format === 'react' ? generateReactProject(project.data) : generateStaticSite(project.data);
+        const portraits = await loadPortraits(project.data);
+        const files = record.format === 'react' ? generateReactProject(project.data, portraits) : generateStaticSite(project.data, portraits);
         await assertActive();
         await repository.transition(deploymentId, token, 'PUSHING', 'PUSHING');
         const context = await provider.prepare(record.user.githubId, record.repositoryName, record.projectId);

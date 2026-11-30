@@ -116,7 +116,7 @@ export function createGitHubDeploymentProvider(token: string, transport?: GitHub
     },
     async publish(context: PublishContext, deploymentId: string, files: GeneratedFile[], format: 'static' | 'react'): Promise<PublishedSource> {
       z.string().uuid().parse(deploymentId); validateArtifact(files);
-      if (files.some((file) => !allowedPaths.has(file.path))) throw conflict();
+      if (files.some((file) => !allowedPaths.has(file.path) || typeof file.content !== 'string')) throw conflict();
       const { owner, repo } = context;
       const result = (commitSha: string): PublishedSource => ({ owner, repo, repositoryId: context.repositoryId, commitSha,
         repositoryUrl: `https://github.com/${owner}/${repo}`, format });
@@ -125,7 +125,7 @@ export function createGitHubDeploymentProvider(token: string, transport?: GitHub
         await enablePages(owner, repo, format); return result(context.baseSha);
       }
       const marker: Manifest = { version: 1, projectId: context.projectId, deploymentId, format, files: files.map((file) => file.path) };
-      const tree: { path: string; mode: '100644'; type: 'blob'; content?: string; sha?: null }[] = files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: file.content }));
+      const tree: { path: string; mode: '100644'; type: 'blob'; content?: string; sha?: null }[] = files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: typeof file.content === 'string' ? file.content : undefined }));
       tree.push({ path: '.gitfolio.json', mode: '100644', type: 'blob', content: JSON.stringify(marker) });
       for (const path of context.manifest?.files ?? []) if (!files.some((file) => file.path === path)) tree.push({ path, mode: '100644', type: 'blob', sha: null });
       const createdTree = z.object({ sha }).parse(await request('POST /repos/{owner}/{repo}/git/trees', { owner, repo, base_tree: context.baseTree, tree }));

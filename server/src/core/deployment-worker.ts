@@ -9,6 +9,10 @@ import { createAuthRepository } from '../modules/auth/auth.repository.js';
 import { createGitHubTokenService } from '../modules/auth/github-token.service.js';
 import { createGitHubProvider } from '../providers/github.js';
 import { createEncryptionService } from '../utils/encryption.js';
+import { readSnapshotPortraits } from '../modules/deployment/deployment-portraits.js';
+import { createPortraitRepository } from '../modules/project/portrait.repository.js';
+import { getPortraitStorageConfiguration } from '../config/portrait-storage.js';
+import { createPortraitStorage } from '../providers/portrait-storage.js';
 import type { Worker } from 'bullmq';
 
 export async function startDeploymentWorker(environment: Environment, logger: Logger, options: {
@@ -33,7 +37,11 @@ export async function startDeploymentWorker(environment: Environment, logger: Lo
     const repository = createDeploymentWorkerRepository(database);
     const tokens = createGitHubTokenService(createAuthRepository(database), createGitHubProvider(oauth), createEncryptionService(environment.ENCRYPTION_KEY));
     queue = createDeploymentQueue(environment.REDIS_URL, logger, options.queuePrefix);
-    worker = registerDeploymentWorker(environment.REDIS_URL, logger, createDeploymentProcessor(repository, tokens, options.publisher, () => stopping), options.queuePrefix);
+    const storageConfig = getPortraitStorageConfiguration(environment);
+    const storage = storageConfig && createPortraitStorage(storageConfig);
+    const portraits = createPortraitRepository(database);
+    worker = registerDeploymentWorker(environment.REDIS_URL, logger, createDeploymentProcessor(repository, tokens, options.publisher,
+      () => stopping, (project) => readSnapshotPortraits(project, portraits, storage)), options.queuePrefix);
     let connectionTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([Promise.all([worker.waitUntilReady(), queue.queue.waitUntilReady()]), new Promise<never>((_resolve, reject) => {
