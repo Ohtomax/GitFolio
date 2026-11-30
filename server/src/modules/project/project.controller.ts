@@ -3,7 +3,7 @@ import type { Request, RequestHandler } from 'express';
 import { ServiceError } from '../../utils/service-error.js';
 import type { ProjectService } from './project.service.js';
 
-function owner(request: Request): string {
+export function owner(request: Request): string {
   if (!request.auth) throw new ServiceError(401, 'UNAUTHENTICATED', 'Please sign in.');
   return request.auth.userId;
 }
