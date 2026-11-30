@@ -52,9 +52,26 @@ export const EnvironmentSchema = z.object({
   ENCRYPTION_KEY: optionalSecret(z.string().refine((value) => /^[a-fA-F0-9]{64}$/.test(value) || Buffer.byteLength(value, 'utf8') === 32, {
     message: 'Expected 64 hexadecimal characters or exactly 32 UTF-8 bytes',
   })),
+  SUPABASE_STORAGE_URL: optionalSecret(serviceUrl(['https:']).refine((value) => {
+    try {
+      const url = new URL(value);
+      return !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash;
+    } catch { return false; }
+  }, 'Expected the HTTPS origin of your Supabase project').transform((value) => new URL(value).origin)),
+  SUPABASE_STORAGE_SERVICE_ROLE_KEY: optionalSecret(z.string().trim().min(1)),
+  SUPABASE_PORTRAIT_BUCKET: optionalSecret(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)),
   ALLOWED_ORIGINS: optionalString,
   COOKIE_SAME_SITE: z.enum(['lax', 'none', 'strict']).default('lax'),
 }).superRefine((environment, context) => {
+  const storageFields = ['SUPABASE_STORAGE_URL', 'SUPABASE_STORAGE_SERVICE_ROLE_KEY', 'SUPABASE_PORTRAIT_BUCKET'] as const;
+  if (storageFields.some((field) => environment[field] !== undefined)) {
+    for (const field of storageFields) {
+      if (environment[field] === undefined) context.addIssue({
+        code: z.ZodIssueCode.custom, path: [field], message: 'Configure all three portrait storage variables together',
+      });
+    }
+  }
+
   const hasClientId = environment.GITHUB_CLIENT_ID !== undefined;
   const hasClientSecret = environment.GITHUB_CLIENT_SECRET !== undefined;
 

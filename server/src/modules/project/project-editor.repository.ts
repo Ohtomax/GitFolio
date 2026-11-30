@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import type { SaveEditorInput } from '@gitfolio/shared';
+import { SectionContentSchema, type SaveEditorInput } from '@gitfolio/shared';
 import { ServiceError } from '../../utils/service-error.js';
 import { projectSelect } from './project.repository.js';
 
@@ -15,10 +15,31 @@ export async function saveProjectEditor(database: PrismaClient, userId: string, 
         if (project.status === 'ARCHIVED') throw new ServiceError(409, 'PROJECT_ARCHIVED', 'Restore this project before editing it.');
         throw new ServiceError(409, 'EDITOR_CONFLICT', 'A newer version was saved elsewhere. Reload the saved version before saving again.');
       }
+      const portraitIds = [...new Set(input.sections.flatMap(({ content }) => content.portraitAssetId ? [content.portraitAssetId] : []))];
+      if (portraitIds.length) {
+        const found = await transaction.portraitAsset.updateMany({
+          where: { id: { in: portraitIds }, projectId: id, status: 'READY' }, data: { updatedAt: new Date() },
+        });
+        if (found.count !== portraitIds.length) {
+          throw new ServiceError(400, 'INVALID_PORTRAIT_REFERENCE', 'This photo is unavailable. Upload it again or use an image URL.');
+        }
+      }
       const ids = input.sections.map((section) => section.id);
-      const existing = await transaction.section.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true } });
+      const existing = await transaction.section.findMany({ where: { OR: [{ id: { in: ids } }, { projectId: id }] },
+        select: { id: true, projectId: true, content: true } });
       if (existing.some((section) => section.projectId !== id)) {
         throw new ServiceError(400, 'INVALID_EDITOR_CONTENT', 'Invalid section identifiers. Reload the saved project and try again.');
+      }
+      const nextPortraits = new Set(portraitIds);
+      const removedPortraits = existing.flatMap(({ content }) => {
+        const parsed = SectionContentSchema.safeParse(content);
+        const assetId = parsed.success ? parsed.data.portraitAssetId : undefined;
+        return assetId && !nextPortraits.has(assetId) ? [assetId] : [];
+      });
+      if (removedPortraits.length) {
+        await transaction.portraitAsset.updateMany({
+          where: { id: { in: removedPortraits }, projectId: id, status: 'READY' }, data: { updatedAt: new Date() },
+        });
       }
       const existingIds = new Set(existing.map((section) => section.id));
       await transaction.section.deleteMany({ where: { projectId: id, ...(ids.length ? { id: { notIn: ids } } : {}) } });

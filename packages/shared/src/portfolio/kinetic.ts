@@ -1,5 +1,5 @@
 import { TemplateSchema } from '../validation/template.schema.js';
-import { isPortfolioImageUrl } from '../validation/section-content.schema.js';
+import { portraitSource, type PortfolioPortraitSources } from './portrait.js';
 import { el, main, pageFrame, sectionShell, sectionNames, entry, itemsFor, art, action, metrics, tags, navigation, link,
   type PortfolioDocument, type PortfolioElement } from './tree.js';
 
@@ -75,7 +75,7 @@ export const kineticTemplate = /* @__PURE__ */ TemplateSchema.parse({
   },
 });
 
-export function renderKinetic(document: PortfolioDocument): PortfolioElement {
+export function renderKinetic(document: PortfolioDocument, portraits: PortfolioPortraitSources = {}): PortfolioElement {
   const sections = document.sections.filter((section) => section.visible);
   const hero = sections.find((section) => section.type === 'hero');
   const name = hero?.content.eyebrow?.split('/')[0].trim() || 'Your name';
@@ -97,7 +97,7 @@ export function renderKinetic(document: PortfolioDocument): PortfolioElement {
   const body = main(sections.map((section) => {
     const c = section.content;
     if (section.type === 'hero') {
-      const portrait = c.portraitUrl?.trim();
+      const portrait = portraitSource(c, portraits);
       return sectionShell(section, [
         el('div', 'pf-kinetic-hero-top', [
           el('p', 'pf-kinetic-intro', [role]),
@@ -106,7 +106,7 @@ export function renderKinetic(document: PortfolioDocument): PortfolioElement {
           el('div', 'pf-kinetic-hero-copy', [
             el('h1', 'pf-kinetic-title', c.heading.split(/(\s+)/).map((word) => /\s/.test(word) || !word ? word : el('span', 'pf-kinetic-word', [word], { 'data-kinetic-word': '' }))),
             el('div', 'pf-kinetic-identity', [
-              el('div', 'pf-kinetic-avatar', [portrait && isPortfolioImageUrl(portrait)
+              el('div', 'pf-kinetic-avatar', [portrait
                 ? el('img', '', [], { src: portrait, alt: c.portraitAlt || name, width: '64', height: '64', decoding: 'async', referrerpolicy: 'no-referrer' })
                 : el('span', '', [initials], { 'aria-hidden': 'true' })]),
               el('p', '', [el('strong', '', [name]), c.subtitle && el('span', '', [c.subtitle])]),

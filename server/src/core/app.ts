@@ -8,6 +8,7 @@ import { errorHandler, notFound } from '../middleware/error-handler.js';
 import { apiLimiter } from '../middleware/rate-limiter.js';
 import { requestLogger } from '../middleware/request-logger.js';
 import { ServiceError } from '../utils/service-error.js';
+import { getPortraitStorageConfiguration } from '../config/portrait-storage.js';
 import { isAllowedOrigin } from '../utils/origin.js';
 
 export interface AppDependencies {
@@ -44,6 +45,11 @@ export function createApp(environment: Environment, dependencies: AppDependencie
   app.get('/api/health', (_request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.json({ success: true, data: { status: 'ok' } } satisfies HealthResponse);
+  });
+
+  app.get('/api/health/features', (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    response.json({ success: true, data: { portraitUploads: getPortraitStorageConfiguration(environment) !== null } });
   });
 
   app.get('/api/health/ready', (_request, response, next) => {

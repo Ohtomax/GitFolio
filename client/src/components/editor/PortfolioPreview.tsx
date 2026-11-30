@@ -29,12 +29,12 @@ const PortfolioSection = memo(function PortfolioSection({ section, interactive }
   </div>;
 });
 
-export function PortfolioPreview({ document, selectedId, onSelect, interactive = false }: {
-  document: EditorDocument; selectedId?: string | null; onSelect?: (id: string) => void; interactive?: boolean;
+export function PortfolioPreview({ document, projectId, selectedId, onSelect, interactive = false }: {
+  document: EditorDocument; projectId?: string; selectedId?: string | null; onSelect?: (id: string) => void; interactive?: boolean;
 }) {
   const sections = document.sections.filter((section) => section.visible);
   if (isRoleLayout(document.themeConfig.layout)) return <RoleTemplatePreview document={document} selectedId={selectedId} onSelect={onSelect} interactive={interactive} />;
-  if (document.themeConfig.layout && document.themeConfig.layout !== 'classic') return <DesignedPortfolio document={document} selectedId={selectedId} onSelect={onSelect} interactive={interactive} />;
+  if (document.themeConfig.layout && document.themeConfig.layout !== 'classic') return <DesignedPortfolio document={document} projectId={projectId} selectedId={selectedId} onSelect={onSelect} interactive={interactive} />;
   return <ThemeSurface theme={document.themeConfig} label="Portfolio preview" className="min-h-[400px] shadow-sm">
     {interactive && sections.length > 1 && <nav aria-label="Portfolio sections" className="portfolio-nav flex flex-wrap gap-x-5 gap-y-2 px-6 py-5 text-xs">
       {sections.map((section) => <a key={section.id} href={`#portfolio-${section.id}`} className="hover:underline">{section.content.heading || sectionNames[section.type]}</a>)}

@@ -11,6 +11,7 @@ import { featureFixture } from './helpers/features.mjs';
 async function fixture(t, status = 'DRAFT') {
   const id = randomUUID(), foreignId = randomUUID();
   let row, sections;
+  const portraits = new Map();
   function detail() { return { ...structuredClone(row), _count: { sections: sections.filter((section) => section.projectId === id).length },
     sections: sections.filter((section) => section.projectId === id).sort((a, b) => a.sortOrder - b.sortOrder)
       .map(({ projectId, ...section }) => structuredClone(section)) }; }
@@ -30,8 +31,16 @@ async function fixture(t, status = 'DRAFT') {
         async findUnique({ where }) { return owns(where) ? detail() : null; },
         async update({ where, data }) { assert.ok(owns(where)); Object.assign(row, data); return detail(); },
       },
+      portraitAsset: { async updateMany({ where }) {
+        return { count: where.id.in.filter((id) => portraits.get(id)?.projectId === where.projectId
+          && portraits.get(id)?.status === where.status).length };
+      } },
       section: {
-        async findMany({ where }) { return sections.filter((section) => where.id.in.includes(section.id)).map(({ id, projectId }) => ({ id, projectId })); },
+        async findMany({ where }) {
+          const [requested, existing] = where.OR;
+          return sections.filter(({ id, projectId }) => requested.id.in.includes(id) || projectId === existing.projectId)
+            .map(({ id, projectId, content }) => ({ id, projectId, content }));
+        },
         async deleteMany({ where }) { sections = sections.filter((section) => section.projectId !== where.projectId || where.id?.notIn.includes(section.id)); },
         async updateMany({ where, data }) { assert.equal(where.projectId, id); Object.assign(sections.find((section) => section.id === where.id && section.projectId === where.projectId), data); },
         async create({ data }) { sections.push(structuredClone(data)); return { id: data.id }; },
@@ -46,7 +55,7 @@ async function fixture(t, status = 'DRAFT') {
   });
   const input = () => ({ baseRevision: row.editorRevision, themeConfig: structuredClone(row.themeConfig),
     sections: detail().sections.map(({ sortOrder, ...section }) => section) });
-  return { ...f, id, foreignId, input, row: () => row, sections: () => sections,
+  return { ...f, id, foreignId, portraits, input, row: () => row, sections: () => sections,
     save: (input, options = {}) => f.request(`/projects/${id}/editor`, { method: 'PATCH', body: JSON.stringify(input), ...options }) };
 }
 
@@ -103,4 +112,33 @@ test('archived documents and cookie writes without Origin are blocked', async (t
   const response = await fetch(`${f.url}/projects/${f.id}/editor`, { method: 'PATCH',
     headers: { Cookie: `gitfolio_session=${f.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(f.input()) });
   assert.equal(response.status, 403);
+});
+
+test('portrait references persist through reload, replace, URL and initials; failed saves retain the previous photo', async (t) => {
+  const f = await fixture(t);
+  const first = randomUUID(), second = randomUUID(), foreign = randomUUID(), pending = randomUUID();
+  for (const [id, projectId, status] of [[first, f.id, 'READY'], [second, f.id, 'READY'],
+    [foreign, randomUUID(), 'READY'], [pending, f.id, 'PENDING']]) f.portraits.set(id, { projectId, status });
+  const reload = async () => (await (await f.request('/projects/' + f.id)).json()).data;
+  const save = (portrait) => {
+    const input = f.input();
+    input.sections[0].content = { heading: 'Original', description: '', ...portrait };
+    return f.save(input);
+  };
+  assert.equal((await save({ portraitAssetId: first, portraitAlt: 'Profile' })).status, 200);
+  assert.equal((await reload()).sections[0].content.portraitAssetId, first);
+  for (const portraitAssetId of [foreign, pending]) {
+    const invalid = await save({ portraitAssetId });
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error.code, 'INVALID_PORTRAIT_REFERENCE');
+    assert.equal((await reload()).sections[0].content.portraitAssetId, first);
+    assert.equal((await reload()).editorRevision, 1);
+  }
+  assert.equal((await save({ portraitAssetId: second })).status, 200);
+  assert.equal((await reload()).sections[0].content.portraitAssetId, second);
+  const portraitUrl = 'https://example.com/photo.jpg';
+  assert.equal((await save({ portraitUrl })).status, 200);
+  assert.deepEqual((await reload()).sections[0].content, { heading: 'Original', description: '', portraitUrl });
+  assert.equal((await save({})).status, 200);
+  assert.deepEqual((await reload()).sections[0].content, { heading: 'Original', description: '' });
 });

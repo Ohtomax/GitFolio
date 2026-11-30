@@ -65,3 +65,14 @@ test('invalid configuration exits before listening and logs variable names witho
   assert.doesNotMatch(result.stdout + result.stderr, new RegExp(secret));
   assert.doesNotMatch(result.stdout, /API is listening/);
 });
+
+test('portrait storage configuration is optional and requires an HTTPS origin and all values when enabled', () => {
+  const storage = { SUPABASE_STORAGE_URL: 'https://project.example/',
+    SUPABASE_STORAGE_SERVICE_ROLE_KEY: 'private-key', SUPABASE_PORTRAIT_BUCKET: 'portraits' };
+  assert.equal(EnvironmentSchema.parse(valid).SUPABASE_STORAGE_URL, undefined);
+  assert.equal(EnvironmentSchema.parse({ ...valid, ...storage }).SUPABASE_STORAGE_URL, 'https://project.example');
+  for (const override of [{ SUPABASE_PORTRAIT_BUCKET: '' }, { SUPABASE_STORAGE_URL: 'invalid' },
+    { SUPABASE_STORAGE_URL: 'https://project.example/path' }, { SUPABASE_STORAGE_URL: 'http://project.example' }]) {
+    assert.equal(EnvironmentSchema.safeParse({ ...valid, ...storage, ...override }).success, false);
+  }
+});

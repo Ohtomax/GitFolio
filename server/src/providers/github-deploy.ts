@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { RepoNameSchema } from '@gitfolio/shared';
 import { validateArtifact, type GeneratedFile } from '../generators/artifact.js';
 import { ServiceError } from '../utils/service-error.js';
+import { portraitArtifactPath } from '../generators/portrait-artifact.js';
 import { ROLE_ARTIFACT_PATHS } from '../generators/role.generator.js';
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
@@ -16,8 +17,12 @@ const commitSchema = z.object({ sha, message: z.string(), tree: z.object({ sha }
 const allowedPaths = new Set(['index.html', 'style.css', 'script.js', '.nojekyll', 'package.json', 'package-lock.json',
   'src/main.jsx', 'src/App.jsx', 'src/portfolio.json', 'src/style.css', 'vite.config.js', 'public/.nojekyll', '.gitignore',
   '.github/workflows/pages.yml', 'README.md', ...ROLE_ARTIFACT_PATHS]);
+const treeSchema = z.object({ truncated: z.boolean(), tree: z.array(z.object({ path: z.string(), type: z.string().optional() })) });
+const isPortraitPath = (path: string, format: 'static' | 'react') =>
+  portraitArtifactPath.test(path) && path.startsWith('public/') === (format === 'react');
 const manifestSchema = z.object({ version: z.literal(1), projectId: z.string().uuid(), deploymentId: z.string().uuid(),
-  format: z.enum(['static', 'react']), files: z.array(z.string().refine((path) => allowedPaths.has(path))).max(30) }).strict();
+  format: z.enum(['static', 'react']), files: z.array(z.string().max(160)).max(30) }).strict().refine(({ files, format }) =>
+  new Set(files).size === files.length && files.every((path) => allowedPaths.has(path) || isPortraitPath(path, format)));
 type Manifest = z.infer<typeof manifestSchema>;
 export interface PublishContext { owner: string; repo: string; repositoryId: string; projectId: string;
   baseSha: string; baseTree: string; message: string; manifest: Manifest | null }
@@ -52,8 +57,8 @@ export function createGitHubDeploymentProvider(token: string, transport?: GitHub
     try { return await request(route, parameters); }
     catch (error) { if (error instanceof ServiceError && error.code === 'GITHUB_NOT_FOUND') return null; throw error; }
   }
-  async function manifest(owner: string, repo: string): Promise<Manifest | null> {
-    const data = await optional('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path: '.gitfolio.json', ref: 'gitfolio' });
+  async function manifest(owner: string, repo: string, ref: string): Promise<Manifest | null> {
+    const data = await optional('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path: '.gitfolio.json', ref });
     if (data === null) return null;
     try {
       const file = z.object({ type: z.literal('file'), encoding: z.literal('base64'), content: z.string().max(32768) }).parse(data);
@@ -95,28 +100,32 @@ export function createGitHubDeploymentProvider(token: string, transport?: GitHub
       if (String(saved.owner.id) !== expectedGithubId || saved.private || saved.archived || saved.permissions?.admin !== true) throw conflict();
       const pages = await optional('GET /repos/{owner}/{repo}/pages', { owner, repo });
       if (pages !== null && z.object({ cname: z.string().nullable().optional() }).parse(pages).cname) throw conflict();
-      const marker = await manifest(owner, repo);
+      const managedRef = await optional('GET /repos/{owner}/{repo}/git/ref/{ref}', { owner, repo, ref: 'heads/gitfolio' });
+      const managed = managedRef === null ? null : commitSchema.parse(await request('GET /repos/{owner}/{repo}/git/commits/{commit_sha}', {
+        owner, repo, commit_sha: refSchema.parse(managedRef).object.sha,
+      }));
+      // Read the manifest and base tree from the same immutable branch head.
+      const marker = managed && await manifest(owner, repo, managed.sha);
       if (marker && marker.projectId !== projectId) throw conflict();
       let latest;
       if (!marker) {
         if (saved.description !== description) throw conflict();
         const initial = await head(owner, repo, saved.default_branch);
-        const tree = z.object({ truncated: z.boolean(), tree: z.array(z.object({ path: z.string() })) }).parse(await request('GET /repos/{owner}/{repo}/git/trees/{tree_sha}', { owner, repo, tree_sha: initial.tree.sha, recursive: '1' }));
+        const tree = treeSchema.parse(await request('GET /repos/{owner}/{repo}/git/trees/{tree_sha}', { owner, repo, tree_sha: initial.tree.sha, recursive: '1' }));
         if (tree.truncated || tree.tree.some((file) => file.path !== 'README.md')) throw conflict();
-        const existing = await optional('GET /repos/{owner}/{repo}/git/ref/{ref}', { owner, repo, ref: 'heads/gitfolio' });
-        if (existing !== null && refSchema.parse(existing).object.sha !== initial.sha) throw conflict();
-        if (existing === null) await request('POST /repos/{owner}/{repo}/git/refs', { owner, repo, ref: 'refs/heads/gitfolio', sha: initial.sha });
+        if (managed && managed.sha !== initial.sha) throw conflict();
+        if (!managed) await request('POST /repos/{owner}/{repo}/git/refs', { owner, repo, ref: 'refs/heads/gitfolio', sha: initial.sha });
         if (saved.default_branch !== 'gitfolio') await request('PATCH /repos/{owner}/{repo}', { owner, repo, default_branch: 'gitfolio' });
         latest = initial;
       } else {
-        if (saved.default_branch !== 'gitfolio') throw conflict();
-        latest = await head(owner, repo);
+        if (saved.default_branch !== 'gitfolio' || !managed) throw conflict();
+        latest = managed;
       }
       return { owner, repo, repositoryId: String(saved.id), projectId, baseSha: latest.sha, baseTree: latest.tree.sha, message: latest.message, manifest: marker };
     },
     async publish(context: PublishContext, deploymentId: string, files: GeneratedFile[], format: 'static' | 'react'): Promise<PublishedSource> {
       z.string().uuid().parse(deploymentId); validateArtifact(files);
-      if (files.some((file) => !allowedPaths.has(file.path))) throw conflict();
+      if (files.some((file) => typeof file.content === 'string' ? !allowedPaths.has(file.path) : !isPortraitPath(file.path, format))) throw conflict();
       const { owner, repo } = context;
       const result = (commitSha: string): PublishedSource => ({ owner, repo, repositoryId: context.repositoryId, commitSha,
         repositoryUrl: `https://github.com/${owner}/${repo}`, format });
@@ -125,9 +134,33 @@ export function createGitHubDeploymentProvider(token: string, transport?: GitHub
         await enablePages(owner, repo, format); return result(context.baseSha);
       }
       const marker: Manifest = { version: 1, projectId: context.projectId, deploymentId, format, files: files.map((file) => file.path) };
-      const tree: { path: string; mode: '100644'; type: 'blob'; content?: string; sha?: null }[] = files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: file.content }));
+      const tree: { path: string; mode: '100644'; type: 'blob'; content?: string; sha?: string | null }[] = [];
+      for (const file of files) {
+        const entry = { path: file.path, mode: '100644', type: 'blob' } as const;
+        if (typeof file.content === 'string') tree.push({ ...entry, content: file.content });
+        else {
+          const blob = z.object({ sha }).parse(await request('POST /repos/{owner}/{repo}/git/blobs', { owner, repo,
+            content: file.content.toString('base64'), encoding: 'base64',
+          }));
+          tree.push({ ...entry, sha: blob.sha });
+        }
+      }
       tree.push({ path: '.gitfolio.json', mode: '100644', type: 'blob', content: JSON.stringify(marker) });
-      for (const path of context.manifest?.files ?? []) if (!files.some((file) => file.path === path)) tree.push({ path, mode: '100644', type: 'blob', sha: null });
+
+      const nextPaths = new Set(marker.files);
+      const stale = (context.manifest?.files ?? []).filter((path) => !nextPaths.has(path));
+      let existingPortraits = new Set<string>();
+      if (stale.some((path) => portraitArtifactPath.test(path))) {
+        const base = treeSchema.parse(await request('GET /repos/{owner}/{repo}/git/trees/{tree_sha}', {
+          owner, repo, tree_sha: context.baseTree, recursive: '1',
+        }));
+        if (base.truncated) throw conflict();
+        existingPortraits = new Set(base.tree.filter(({ type }) => type === 'blob').map(({ path }) => path));
+      }
+      for (const path of stale) {
+        if (portraitArtifactPath.test(path) && !existingPortraits.has(path)) continue;
+        tree.push({ path, mode: '100644', type: 'blob', sha: null });
+      }
       const createdTree = z.object({ sha }).parse(await request('POST /repos/{owner}/{repo}/git/trees', { owner, repo, base_tree: context.baseTree, tree }));
       const commit = z.object({ sha }).parse(await request('POST /repos/{owner}/{repo}/git/commits', { owner, repo,
         message: `GitFolio deploy ${deploymentId}`, tree: createdTree.sha, parents: [context.baseSha] }));

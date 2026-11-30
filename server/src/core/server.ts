@@ -11,6 +11,10 @@ import { createTemplateRouter } from '../modules/template/template.route.js';
 import { seedTemplates } from '../modules/template/template.seed.js';
 import { createProjectRepository } from '../modules/project/project.repository.js';
 import { createProjectService } from '../modules/project/project.service.js';
+import { getPortraitStorageConfiguration } from '../config/portrait-storage.js';
+import { createPortraitStorage } from '../providers/portrait-storage.js';
+import { createPortraitService } from '../modules/project/portrait.service.js';
+import { createPortraitRepository } from '../modules/project/portrait.repository.js';
 import { createProjectRouter } from '../modules/project/project.route.js';
 import { createDeploymentQueue, type DeploymentQueue } from '../queues/deployment.queue.js';
 import { createDeploymentRepository } from '../modules/deployment/deployment.repository.js';
@@ -39,11 +43,13 @@ export async function startServer(environment: Environment, logger: Logger) {
     // Finish queue initialization before binding HTTP so a bind failure can
     // close BullMQ safely instead of masking EADDRINUSE with a Redis error.
     await deployments.queue.waitUntilReady();
+    const storage = getPortraitStorageConfiguration(environment);
+    const portraits = createPortraitService(createPortraitRepository(database), storage && createPortraitStorage(storage));
     const app = createApp(environment, {
       logger,
       authRouter: createAuthModule(environment, database, redis),
       templateRouter: createTemplateRouter(createTemplateService(createTemplateRepository(database)), guard),
-      projectRouter: createProjectRouter(createProjectService(createProjectRepository(database), createTemplateRepository(database)), guard),
+      projectRouter: createProjectRouter(createProjectService(createProjectRepository(database), createTemplateRepository(database)), guard, portraits),
       deploymentRouter: createDeploymentRouter(createDeploymentService(createDeploymentRepository(database), deployments), guard),
       checkReadiness: async () => {
         await Promise.all([database.$queryRaw`SELECT 1`, redis.ping()]);

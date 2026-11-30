@@ -13,6 +13,12 @@ enum ProjectStatus {
   ARCHIVED
 }
 
+enum PortraitAssetStatus {
+  PENDING
+  READY
+  DELETING
+}
+
 enum DeploymentStatus {
   PENDING
   BUILDING
@@ -55,6 +61,7 @@ model Project {
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   template    Template      @relation(fields: [templateId], references: [id], onDelete: Restrict)
   sections    Section[]
+  portraits   PortraitAsset[]
   deployments Deployment[]
 
   // The composite key also enforces deployment ownership at the database boundary.
@@ -62,6 +69,24 @@ model Project {
   @@unique([userId, slug])
   @@index([userId, updatedAt])
   @@index([templateId])
+}
+
+model PortraitAsset {
+  id        String              @id @default(uuid()) @db.Uuid
+  projectId String?             @db.Uuid
+  objectKey String              @unique
+  mimeType  String              @db.VarChar(32)
+  byteSize  Int
+  width     Int
+  height    Int
+  status    PortraitAssetStatus @default(PENDING)
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @db.Timestamptz(3)
+  // Keep the storage key after project deletion so the worker can reclaim the object.
+  project   Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status])
+  @@index([updatedAt, id])
 }
 
 model Section {

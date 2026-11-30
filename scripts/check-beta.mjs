@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const npm = process.env.npm_execpath;
@@ -12,7 +12,7 @@ const status = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding
 const report = { startedAt: new Date().toISOString(), gitHeadAtCheck: head.status === 0 ? head.stdout.trim() : null,
   workingTreeDirty: status.status === 0 ? Boolean(status.stdout.trim()) : null, node: process.version,
   disposableServices: { database: Boolean(process.env.GITFOLIO_TEST_DATABASE_URL), redis: Boolean(process.env.GITFOLIO_TEST_REDIS_URL),
-    runtimeDatabase: Boolean(process.env.GITFOLIO_TEST_RUNTIME_DATABASE_URL), templateDatabase: Boolean(process.env.GITFOLIO_TEST_TEMPLATE_DATABASE_URL) },
+    runtimeDatabase: Boolean(process.env.GITFOLIO_TEST_RUNTIME_DATABASE_URL), templateDatabase: Boolean(process.env.GITFOLIO_TEST_TEMPLATE_DATABASE_URL), portraitDatabase: Boolean(process.env.GITFOLIO_TEST_PORTRAIT_DATABASE_URL) },
   steps: [], result: 'incomplete', publicBeta: 'not-launched' };
 let running, preview;
 const cancel = () => { running?.kill('SIGTERM'); preview?.kill('SIGTERM'); process.exitCode = 1; };
@@ -36,7 +36,8 @@ try {
   await run('generated Prisma schema (regenerate client if stale)', ['server/scripts/prisma.mjs', 'generate', '--check-only'],
     { DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:1/fixture' });
   const clientRequire = createRequire(join(root, 'client/package.json'));
-  const playwright = process.env.GITFOLIO_PLAYWRIGHT_MODULE || clientRequire.resolve('playwright');
+  const playwrightModule = process.env.GITFOLIO_PLAYWRIGHT_MODULE || 'playwright';
+  const playwright = isAbsolute(playwrightModule) ? pathToFileURL(playwrightModule).href : playwrightModule;
   const vite = join(dirname(clientRequire.resolve('vite/package.json')), 'bin/vite.js');
   for (const workspace of ['shared', 'server', 'client']) await run(`${workspace} build`, [npm, 'run', 'build', `--workspace=@gitfolio/${workspace}`]);
   await run('workspace types', [npm, 'run', 'typecheck', '--workspaces', '--if-present']);

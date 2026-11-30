@@ -4,7 +4,7 @@ import { PortfolioPreview } from './PortfolioPreview.tsx';
 import { PreviewErrorBoundary } from '../common/PreviewErrorBoundary.tsx';
 
 const sizes = { desktop: 'max-w-full', tablet: 'max-w-[768px]', mobile: 'max-w-[375px]' };
-export function EditorCanvas({ archived }: { archived: boolean }) {
+export function EditorCanvas({ projectId, archived }: { projectId: string; archived: boolean }) {
   const document = useEditor((state) => state.document);
   const selectedId = useEditor((state) => state.selectedId);
   const selectSection = useEditor((state) => state.selectSection);
@@ -21,7 +21,7 @@ export function EditorCanvas({ archived }: { archived: boolean }) {
     {archived && <p role="status" className="m-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">This project is archived. Restore it from your projects to make changes.</p>}
     <p className="px-4 pt-3 text-[11px] text-stone-500">{preview ? 'Preview links open in a new tab.' : 'Select a section to edit its content.'} {document.sections.filter((section) => section.visible).length} visible sections.</p>
     <div className="p-3 sm:p-5"><div data-testid="preview-viewport" className={`mx-auto w-full overflow-hidden rounded-xl ${sizes[device]}`}>
-      <PreviewErrorBoundary resetKey={deferred.themeConfig.layout}><PortfolioPreview document={deferred} selectedId={selectedId} onSelect={preview ? undefined : selectSection} interactive={preview} /></PreviewErrorBoundary>
+      <PreviewErrorBoundary resetKey={deferred.themeConfig.layout}><PortfolioPreview document={deferred} projectId={projectId} selectedId={selectedId} onSelect={preview ? undefined : selectSection} interactive={preview} /></PreviewErrorBoundary>
     </div></div>
   </>;
 }

@@ -1,5 +1,5 @@
 import { TemplateSchema } from '../validation/template.schema.js';
-import { isPortfolioImageUrl } from '../validation/section-content.schema.js';
+import { portraitSource, type PortfolioPortraitSources } from './portrait.js';
 import { el, main, pageFrame, sectionShell, entry, itemsFor, art, action, metrics, tags, navigation,
   type PortfolioDocument, type PortfolioElement } from './tree.js';
 
@@ -65,7 +65,7 @@ export const monochromeTemplate = /* @__PURE__ */ TemplateSchema.parse({
   },
 });
 
-export function renderMonochrome(document: PortfolioDocument): PortfolioElement {
+export function renderMonochrome(document: PortfolioDocument, portraits: PortfolioPortraitSources = {}): PortfolioElement {
   const sections = document.sections.filter((section) => section.visible);
   const hero = sections.find((section) => section.type === 'hero');
   const name = hero?.content.eyebrow?.split('/')[0].trim() || 'Your name';
@@ -109,8 +109,8 @@ export function renderMonochrome(document: PortfolioDocument): PortfolioElement 
   const frame = pageFrame(document, main(sections.map((section) => {
     const c = section.content;
     if (section.type === 'hero') {
-      const portraitUrl = c.portraitUrl?.trim();
-      const portrait = portraitUrl && isPortfolioImageUrl(portraitUrl)
+      const portraitUrl = portraitSource(c, portraits);
+      const portrait = portraitUrl
         ? el('img', '', [], { src: portraitUrl, alt: c.portraitAlt || name, width: '360', height: '360', decoding: 'async', referrerpolicy: 'no-referrer' })
         : el('span', 'pf-monochrome-initials', [initials], { 'aria-hidden': 'true' });
       const ticker = c.tags?.length ? el('div', 'pf-monochrome-ticker', [el('div', 'pf-monochrome-ticker-track', [0, 1].map((copy) =>

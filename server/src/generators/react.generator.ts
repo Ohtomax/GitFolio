@@ -4,6 +4,7 @@ import { generateRoleReactProject } from './role.generator.js';
 import packageJson from './react-package.json' with { type: 'json' };
 import lockfile from './react-lock.json' with { type: 'json' };
 import { validateArtifact, type GeneratedFile } from './artifact.js';
+import { generatePortraitAssets, type PortraitImages } from './portrait-artifact.js';
 import { portfolioStyles } from './static.generator.js';
 
 const component = `import portfolio from './portfolio.json';
@@ -25,7 +26,7 @@ export default function App() {
     <footer className="portfolio-footer">{portfolio.name} · {new Date().getFullYear()}</footer></main>;
 }
 `;
-const designedComponent = (layout: Project['themeConfig']['layout']) => `import {createElement,useEffect,useRef} from 'react';
+const designedComponent = (layout: Project['themeConfig']['layout'], hasPortraits: boolean) => `import {createElement,useEffect,useRef} from 'react';
 import portfolio from './portfolio.json';
 ${portfolioRendererSource(layout)}
 const mount = ${mountPortfolioInteractions.toString()};
@@ -38,7 +39,7 @@ function Node({node}) {
     ...(node.tag==='input'?[]:node.children.map((child,index)=><Node key={index} node={child}/>)));
 }
 export default function App(){const root=useRef(null);useEffect(()=>mount(root.current),[]);
-  return <div ref={root}><Node node={renderTemplate(portfolio)}/></div>;
+  return <div ref={root}><Node node={renderTemplate(portfolio${hasPortraits ? ', portfolio.portraits' : ''})}/></div>;
 }
 `;
 export const REACT_PAGES_WORKFLOW = [
@@ -57,9 +58,10 @@ export const REACT_PAGES_WORKFLOW = [
   '    environment:', '      name: github-pages', '      url: ${{ steps.deployment.outputs.page_url }}', '    steps:',
   '      - id: deployment', '        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1', '',
 ].join('\n');
-export function generateReactProject(input: Project): GeneratedFile[] {
+export function generateReactProject(input: Project, images: PortraitImages = new Map()): GeneratedFile[] {
   const project = ProjectSchema.parse(input);
   if (isRoleLayout(project.themeConfig.layout)) return generateRoleReactProject(project, REACT_PAGES_WORKFLOW);
+  const portraits = generatePortraitAssets(project, images, 'react');
   const designed = Boolean(project.themeConfig.layout && project.themeConfig.layout !== 'classic');
   const sections = [...project.sections].sort((a, b) => a.sortOrder - b.sortOrder).filter((section) => section.visible).map((section) => ({
     id: section.id, type: section.type, ...(designed ? { visible: true } : {}), content: { heading: section.content.heading, description: section.content.description,
@@ -68,20 +70,22 @@ export function generateReactProject(input: Project): GeneratedFile[] {
       ...(['projects', 'skills', 'experience', 'education', 'writing', 'now'].includes(section.type) ? { items: section.content.items } : {}),
       ...(designed ? { subtitle: section.content.subtitle, tags: section.content.tags,
         ...(section.type === 'contact' ? { items: section.content.items } : {}),
-        ...(section.type === 'hero' ? { metrics: section.content.metrics, portraitUrl: section.content.portraitUrl, portraitAlt: section.content.portraitAlt } : {}) } : {}) },
+        ...(section.type === 'hero' ? { metrics: section.content.metrics, portraitUrl: section.content.portraitUrl, portraitAlt: section.content.portraitAlt,
+          portraitAssetId: section.content.portraitAssetId && portraits.sources[section.content.portraitAssetId] ? section.content.portraitAssetId : undefined } : {}) } : {}) },
   }));
   return validateArtifact([
     { path: 'package.json', content: JSON.stringify(packageJson, null, 2) + '\n' },
     { path: 'package-lock.json', content: JSON.stringify(lockfile, null, 2) + '\n' },
     { path: 'index.html', content: Mustache.render('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{name}}</title></head><body><div id="root"></div><script type="module" src="./src/main.jsx"></script></body></html>\n', { name: project.name }) },
     { path: 'src/main.jsx', content: "import React from 'react';\nimport {createRoot} from 'react-dom/client';\nimport App from './App.jsx';\nimport './style.css';\ncreateRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);\n" },
-    { path: 'src/App.jsx', content: designed ? designedComponent(project.themeConfig.layout) : component }, { path: 'src/portfolio.json', content: JSON.stringify({ name: project.name, sections,
-      ...(designed ? { themeConfig: project.themeConfig } : {}) }, null, 2) + '\n' },
+    { path: 'src/App.jsx', content: designed ? designedComponent(project.themeConfig.layout, portraits.files.length > 0) : component }, { path: 'src/portfolio.json', content: JSON.stringify({ name: project.name, sections,
+      ...(designed ? { themeConfig: project.themeConfig } : {}), ...(portraits.files.length ? { portraits: portraits.sources } : {}) }, null, 2) + '\n' },
     { path: 'src/style.css', content: portfolioStyles(project.themeConfig) },
     { path: 'vite.config.js', content: "import {defineConfig} from 'vite';\nimport react from '@vitejs/plugin-react';\nexport default defineConfig({plugins:[react()],base:'./'});\n" },
     { path: 'public/.nojekyll', content: '' },
     { path: '.gitignore', content: 'node_modules/\ndist/\n.env\n.env.*\n' },
     { path: '.github/workflows/pages.yml', content: REACT_PAGES_WORKFLOW },
     { path: 'README.md', content: '# Portfolio\n\nGenerated by GitFolio. Use Node.js 22.18 or later, then `npm ci` and `npm run dev`. `npm run build` generates `dist/`.\n\nGitHub Pages uses the included workflow on the gitfolio branch. Content is in src/portfolio.json and styling in src/style.css. Publishing from GitFolio updates these generated files.\n' },
+    ...portraits.files,
   ]);
 }

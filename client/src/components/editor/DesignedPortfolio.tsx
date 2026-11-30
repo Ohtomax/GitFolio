@@ -1,10 +1,11 @@
 import { createElement, useEffect, useInsertionEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import { buildPortfolioTree, portfolioVariables, mountPortfolioInteractions, PORTFOLIO_CSS,
   type PortfolioNode, type PortfolioDocument } from '@gitfolio/shared';
+import { portraitPreviewPath } from '../../services/portrait.service.ts';
 import './portfolio-fonts.css';
 
-export function DesignedPortfolio({ document, selectedId, onSelect, interactive = false, thumbnail = false }: {
-  document: PortfolioDocument; selectedId?: string | null; onSelect?: (id: string) => void; interactive?: boolean; thumbnail?: boolean;
+export function DesignedPortfolio({ document, projectId, selectedId, onSelect, interactive = false, thumbnail = false }: {
+  document: PortfolioDocument; projectId?: string; selectedId?: string | null; onSelect?: (id: string) => void; interactive?: boolean; thumbnail?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useInsertionEffect(() => {
@@ -17,7 +18,12 @@ export function DesignedPortfolio({ document, selectedId, onSelect, interactive 
     style.id = 'gitfolio-portfolio-designs'; style.textContent = PORTFOLIO_CSS;
     window.document.head.append(style);
   }, [PORTFOLIO_CSS]);
-  const tree = useMemo(() => buildPortfolioTree(document), [document]);
+  const tree = useMemo(() => {
+    const portraits = projectId ? Object.fromEntries(document.sections.flatMap(({ type, visible, content }) =>
+      type === 'hero' && visible && content.portraitAssetId
+        ? [[content.portraitAssetId, portraitPreviewPath(projectId, content.portraitAssetId)]] : [])) : {};
+    return buildPortfolioTree(document, portraits);
+  }, [document, projectId]);
   useEffect(() => { if (interactive && ref.current) return mountPortfolioInteractions(ref.current); }, [tree, interactive]);
   function render(node: PortfolioNode, key: number | string): ReactNode {
     if (typeof node === 'string') return node;
